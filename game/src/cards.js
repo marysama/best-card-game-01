@@ -16,7 +16,7 @@ export const CARDS = [
   { id: "cinder-spark",  suit: "ember", cost: 0, kind: "strike", power: 3,  name: "Cinder Spark",   art: "✹", text: "Deal <b>3</b> damage." },
   { id: "lantern-lash",  suit: "ember", cost: 1, kind: "strike", power: 6,  name: "Lantern Lash",   art: "♨", text: "Deal <b>6</b> damage." },
   { id: "furnace-oar",   suit: "ember", cost: 2, kind: "strike", power: 10, name: "Furnace Oar",    art: "♜", text: "Deal <b>10</b> damage." },
-  { id: "pyre-barge",    suit: "ember", cost: 3, kind: "nova",   power: 13, name: "Pyre Barge",     art: "☀", rare: true, text: "Deal <b>13</b>. Ignores shield." },
+  { id: "pyre-barge",    suit: "ember", cost: 3, kind: "nova",   power: 13, name: "Pyre Barge",     art: "☀", rare: true, text: "Deal <b>13</b> through shield." },
   { id: "ash-veil",      suit: "ember", cost: 1, kind: "guard",  power: 6,  bonus: 2, name: "Ash Veil", art: "☁", text: "Gain <b>6</b> shield, deal <b>2</b>." },
   { id: "stoke",         suit: "ember", cost: 0, kind: "surge",  power: 1,  name: "Stoke the Coals", art: "♡", text: "Gain <b>1</b> energy." },
   { id: "wildfire-rite", suit: "ember", cost: 2, kind: "hex",    power: 4,  bonus: 3, name: "Wildfire Rite", art: "♞", text: "Deal <b>4</b>. Rival <b>Weak −3</b>." },
@@ -44,7 +44,7 @@ export const CARDS = [
   { id: "comet-knife",   suit: "star", cost: 1, kind: "strike", power: 7,  name: "Comet Knife",    art: "★", text: "Deal <b>7</b> damage." },
   { id: "astrolabe",     suit: "star", cost: 1, kind: "draw",   power: 2,  name: "Astrolabe",      art: "◎", text: "Draw <b>2</b> cards." },
   { id: "eclipse",       suit: "star", cost: 2, kind: "hex",    power: 6,  bonus: 4, name: "Eclipse", art: "●", text: "Deal <b>6</b>. Rival <b>Weak −4</b>." },
-  { id: "falling-star",  suit: "star", cost: 3, kind: "nova",   power: 15, name: "Falling Star",   art: "☄", rare: true, text: "Deal <b>15</b>. Ignores shield." },
+  { id: "falling-star",  suit: "star", cost: 3, kind: "nova",   power: 15, name: "Falling Star",   art: "☄", rare: true, text: "Deal <b>15</b> through shield." },
   { id: "gilded-oath",   suit: "star", cost: 2, kind: "mend",   power: 6,  bonus: 6, name: "Gilded Oath", art: "♕", text: "Heal <b>6</b>, gain <b>6</b> shield." },
   { id: "nova-bloom",    suit: "star", cost: 2, kind: "surge",  power: 1,  bonus: 2, name: "Nova Bloom", art: "✺", text: "Gain <b>1</b> energy, draw <b>2</b>." },
 ];

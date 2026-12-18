@@ -44,13 +44,17 @@ function noise(dur, vol, filterFreq, delay = 0) {
 }
 
 // One call per game action; big events layer body + transient + sparkle.
-export function sfx(kind) {
+export function sfx(kind, level = 1) {
   if (muted) return;
   switch (kind) {
     case "hover": tone(1180, 0.04, "sine", 0.05); break;
     case "deal": noise(0.09, 0.16, 2600); tone(660, 0.06, "triangle", 0.07, 440); break;
     case "play": noise(0.12, 0.22, 1800); tone(330, 0.14, "triangle", 0.20, 196); tone(990, 0.07, "sine", 0.10); break;
-    case "flow": [523, 659, 784].forEach((f, i) => tone(f, 0.16, "sine", 0.16, f * 1.01, i * 0.055)); noise(0.2, 0.10, 3400, 0.02); break;
+    case "flow": { const lift = Math.pow(1.122, Math.min(5, Math.max(1, level)) - 1);
+      [523, 659, 784, 1047].slice(0, 2 + Math.min(2, level)).forEach((f, i) => tone(f * lift, 0.18, "sine", 0.16, f * lift * 1.01, i * 0.055));
+      noise(0.2, 0.10, 3400, 0.02); break; }
+    case "confluence": [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, "triangle", 0.17, f, i * 0.07));
+      noise(0.45, 0.09, 4800, 0.05); break;
     case "break": tone(220, 0.22, "sawtooth", 0.13, 110); noise(0.16, 0.2, 900); tone(1320, 0.09, "square", 0.05, 880, 0.03); break;
     case "hit": tone(140, 0.18, "sine", 0.34, 62); noise(0.13, 0.26, 700); break;
     case "bigHit": tone(98, 0.34, "sine", 0.45, 44); noise(0.3, 0.34, 520); tone(1568, 0.2, "triangle", 0.12, 784, 0.04); break;
@@ -77,6 +81,14 @@ export function startPad() {
     const o = ac.createOscillator(); o.type = "sine"; o.frequency.value = f;
     o.connect(filter); o.start(); return o;
   });
+  // Slow chord drift (Am – F – C – G roots) so the river never sits still.
+  const chords = [[110, 164.8, 220], [87.3, 130.8, 174.6], [130.8, 196, 261.6], [98, 146.8, 196]];
+  let step = 0;
+  setInterval(() => {
+    if (!padNodes) return;
+    step = (step + 1) % chords.length;
+    oscs.forEach((o, i) => o.frequency.exponentialRampToValueAtTime(chords[step][i], ac.currentTime + 3.5));
+  }, 8000);
   filter.connect(gain).connect(master);
   padNodes = { gain, oscs, lfo };
 }

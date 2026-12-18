@@ -5,6 +5,7 @@
 import { SUITS, SUIT_KEYS, CARDS, CARD_BY_ID, STARTER_DECK, CAPTAINS } from "./cards.js";
 import { sfx, setMuted, startPad } from "./audio.js";
 import { Shake, Particles, stagger } from "./juice.js";
+import { cardArt, captainPortrait, ferrymanPortrait } from "./art.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -24,7 +25,25 @@ const S = {
   player: null, rival: null, current: null, streak: 0, momentum: 0,
   lane: [], score: 0, deckList: [...STARTER_DECK], wins: 0, best: +(localStorage.getItem("gilded-best") || 0),
   sound: true, stats: { damage: 0, bestFlow: 0, cardsPlayed: 0 },
+  edict: null, turnSuits: [], confluenceDone: false, log: [],
 };
+// River Edicts: one blessing per duel, rolled at the lock-gate. They change
+// how you build FLOW/BREAK lines, so no two duels play quite alike.
+export const EDICTS = [
+  { id: "ember-dawn", icon: "♨", name: "Ember Dawn", text: "Your EMBER attacks deal +2." },
+  { id: "high-tide", icon: "≋", name: "High Tide", text: "Your BREAKs steal +1 extra momentum." },
+  { id: "leafshade", icon: "❦", name: "Leafshade", text: "Your shield & healing gain +3." },
+  { id: "starfall", icon: "★", name: "Starfall", text: "FLOW grows +75% per streak (not +50%)." },
+  { id: "swift-current", icon: "↯", name: "Swift Current", text: "Start this duel with +1 energy and a 6th card." },
+  { id: "gilded-bank", icon: "✦", name: "Gilded Bank", text: "Momentum starts +2 toward you." },
+];
+function edictBonus(card, isPlayer) {
+  if (!isPlayer || !S.edict) return 0;
+  if (S.edict.id === "ember-dawn" && card.suit === "ember" && ["strike","nova","drain","hex"].includes(card.kind)) return 2;
+  if (S.edict.id === "leafshade" && ["guard","mend"].includes(card.kind)) return 3;
+  return 0;
+}
+function addLog(text) { S.log = [text, ...S.log].slice(0, 3); }
 function newDuelist(hp, deckIds) {
   return { hp, maxHp: hp, shield: 0, energy: 3, maxEnergy: 3, weak: 0,
            deck: shuffle([...deckIds]), hand: [], discard: [] };
@@ -52,12 +71,25 @@ requestAnimationFrame(frame);
 function burst(x, y, count, colors) { if (!reducedMotion) particles.burst(x, y, { count, colors }); }
 const SUIT_COLORS = { ember: ["#ff7a3c", "#ffb37a", "#ffd166"], tide: ["#2fd4c4", "#8fe8dc", "#fff"], leaf: ["#7ee081", "#c6f5c6", "#ffd166"], star: ["#ffd166", "#fff3c4", "#e8b64c"] };
 
-function cardHTML(card, extra = "") {
+const KIND_ICON = { strike: "⚔", nova: "☄", drain: "⚔♥", guard: "⛨", mend: "♥", draw: "🂡", surge: "⚡", hex: "☾" };
+// What this card would actually do if played right now (FLOW + Edict included).
+function previewValue(card) {
+  const streakAfter = !S.current ? 1 : card.suit === S.current ? Math.min(5, S.streak + 1) : 1;
+  const per = S.edict && S.edict.id === "starfall" ? 0.75 : 0.5;
+  const mult = 1 + Math.max(0, streakAfter - 1) * per;
+  const value = Math.round(card.power * mult) + edictBonus(card, true);
+  const through = card.kind === "nova" ? value : Math.max(0, value - (S.rival ? S.rival.shield : 0));
+  const lethal = ["strike","nova","drain","hex"].includes(card.kind) && S.rival && through >= S.rival.hp && S.rival.hp > 0;
+  return { value, streakAfter, lethal };
+}
+function cardHTML(card, extra = "", preview = false) {
   const suit = SUITS[card.suit];
+  const pv = preview ? previewValue(card) : null;
+  const badge = pv ? `<span class="pv ${pv.lethal ? "lethal" : ""}">${pv.lethal ? "☠ LETHAL " : ""}${KIND_ICON[card.kind]} ${pv.value}</span>` : "";
   return `<span class="cost">${card.cost}</span><span class="suit-ic">${suit.icon}</span>
-    <div class="art">${card.art}</div><div class="cname">${card.name}</div>
+    <div class="art">${cardArt(card)}</div><div class="cname">${card.name}</div>
     <div class="ctype">${suit.name} · ${card.kind}${card.rare ? " · rare" : ""}</div>
-    <div class="ctext">${card.text}</div>${extra}`;
+    <div class="ctext">${card.text}</div>${badge}${extra}`;
 }
 function renderLadder() {
   $("ladder").innerHTML = CAPTAINS.map((c, i) =>
@@ -66,7 +98,14 @@ function renderLadder() {
 function renderPanels() {
   const cap = CAPTAINS[S.captainIdx], p = S.player, r = S.rival;
   $("rival-name").textContent = cap.name; $("rival-title").textContent = cap.title;
-  $("rival-face").textContent = cap.face;
+  $("rival-face").innerHTML = captainPortrait(cap, S.captainIdx);
+  if (!$("player-face").dataset.done) { $("player-face").innerHTML = ferrymanPortrait(); $("player-face").dataset.done = "1"; }
+  const ed = $("edict-chip");
+  if (S.edict) { ed.hidden = false; ed.innerHTML = `${S.edict.icon} <b>${S.edict.name}</b> — ${S.edict.text}`; } else ed.hidden = true;
+  $("confluence").innerHTML = SUIT_KEYS.map((k) =>
+    `<span class="conf-pip ${k} ${S.turnSuits.includes(k) ? "lit" : ""}" title="${SUITS[k].name} played this turn">${SUITS[k].icon}</span>`).join("")
+    + `<span class="conf-label">${S.confluenceDone ? "CONFLUENCE ✓" : "3 suits = Confluence"}</span>`;
+  $("log").innerHTML = S.log.map((l) => `<div>${l}</div>`).join("");
   $("rival-portrait").style.background = `radial-gradient(circle at 32% 28%, ${cap.hue}, #1c1030 78%)`;
   $("rival-hp").textContent = Math.max(0, r.hp); $("player-hp").textContent = Math.max(0, p.hp);
   $("rival-hp-fill").style.width = `${clamp((r.hp / r.maxHp) * 100, 0, 100)}%`;
@@ -88,7 +127,7 @@ function renderPanels() {
   fill.style.left = `${Math.min(50, pct)}%`; fill.style.width = `${Math.abs(pct - 50)}%`;
   const badge = $("combo-badge");
   badge.hidden = S.streak < 2;
-  if (S.streak >= 2) badge.textContent = `FLOW ×${S.streak} · power +${(S.streak - 1) * 50}%`;
+  if (S.streak >= 2) badge.textContent = `FLOW ×${S.streak} · power +${Math.round((S.streak - 1) * (S.edict && S.edict.id === "starfall" ? 75 : 50))}%`;
   renderLadder();
 }
 function renderHand(dealt = false) {
@@ -97,9 +136,10 @@ function renderHand(dealt = false) {
   hand.innerHTML = S.player.hand.map((id, i) => {
     const c = CARD_BY_ID[id], playable = !S.busy && c.cost <= S.player.energy && S.screen === "duel";
     const tilt = (i - (n - 1) / 2) * 3.2, lift = Math.abs(i - (n - 1) / 2) * 5;
-    const tag = S.current ? (c.suit === S.current ? `<span class="flow-tag">FLOW!</span>` : `<span class="flow-tag">BREAK +draw</span>`) : "";
-    return `<button class="card ${c.suit} ${c.rare ? "rare" : ""} ${playable ? "" : "unplayable"} ${!S.tutorialDone && i === firstMatch && S.screen === "duel" ? "tutorial" : ""} ${dealt ? "dealt" : ""}"
-      data-i="${i}" style="--tilt:${tilt}deg;--lift:${lift}px;--d:${stagger(i)}ms" aria-label="${c.name}, cost ${c.cost}">${cardHTML(c, tag)}</button>`;
+    const isFlow = S.current && c.suit === S.current;
+    const tag = S.current ? (isFlow ? `<span class="flow-tag flow">FLOW ×${Math.min(5, S.streak + 1)}!</span>` : `<span class="flow-tag break">BREAK +draw</span>`) : "";
+    return `<button class="card ${c.suit} ${c.rare ? "rare" : ""} ${isFlow ? "is-flow" : S.current ? "is-break" : ""} ${playable ? "" : "unplayable"} ${!S.tutorialDone && i === firstMatch && S.screen === "duel" ? "tutorial" : ""} ${dealt ? "dealt" : ""}"
+      data-i="${i}" style="--tilt:${tilt}deg;--lift:${lift}px;--d:${stagger(i)}ms" aria-label="${c.name}, cost ${c.cost}">${cardHTML(c, tag, true)}</button>`;
   }).join("");
   hand.querySelectorAll(".card").forEach((el) => {
     el.addEventListener("click", () => playFromHand(+el.dataset.i, el));
@@ -143,7 +183,7 @@ function intentText() {
 }
 
 /* ---------------- core rules ---------------- */
-function flowMultiplier() { return 1 + Math.max(0, S.streak - 1) * 0.5; }
+function flowMultiplier() { const per = S.edict && S.edict.id === "starfall" ? 0.75 : 0.5; return 1 + Math.max(0, S.streak - 1) * per; }
 function dealDamage(target, amount, ignoreShield = false) {
   let left = Math.round(amount);
   if (!ignoreShield && target.shield > 0) { const absorbed = Math.min(target.shield, left); target.shield -= absorbed; left -= absorbed; }
@@ -151,7 +191,7 @@ function dealDamage(target, amount, ignoreShield = false) {
 }
 function applyCard(card, actor, foe, isPlayer) {
   const mult = flowMultiplier() * (!isPlayer && ["strike", "nova", "drain", "hex"].includes(card.kind) ? CAPTAINS[S.captainIdx].dmg : 1);
-  const pow = Math.round(card.power * mult);
+  const pow = Math.round(card.power * mult) + edictBonus(card, isPlayer);
   const at = isPlayer ? [210, 92] : [210, 468];
   let dealt = 0;
   switch (card.kind) {
@@ -187,7 +227,8 @@ function bendRiver(card, isPlayer) {
     return "flow";
   }
   S.current = card.suit; S.streak = 1;
-  S.momentum = clamp(S.momentum + (isPlayer ? 2 : -2), -5, 5);
+  const steal = 2 + (isPlayer && S.edict && S.edict.id === "high-tide" ? 1 : 0);
+  S.momentum = clamp(S.momentum + (isPlayer ? steal : -2), -5, 5);
   return "break";
 }
 function checkSurge(isPlayer) {
@@ -225,13 +266,22 @@ async function playFromHand(i, el) {
   S.busy = true; startPad();
   S.player.hand.splice(i, 1); S.player.energy -= card.cost; S.stats.cardsPlayed++;
   const move = bendRiver(card, true);
-  sfx(move === "flow" ? "flow" : move === "break" ? "break" : "play");
+  sfx(move === "flow" ? "flow" : move === "break" ? "break" : "play", S.streak);
   const orb = $("current-icon"); orb.classList.remove("pop"); void orb.offsetWidth; orb.classList.add("pop");
   await flyToLane(el, card);
   S.lane.push(id);
   if (move === "break") { drawCards(S.player, 1); floater("BREAK! +1 card", 560, 250, "gold"); }
   if (move === "flow") { S.stats.bestFlow = Math.max(S.stats.bestFlow, S.streak); S.score += S.streak * 25; }
-  applyCard(card, S.player, S.rival, true);
+  const dealt = applyCard(card, S.player, S.rival, true);
+  addLog(`You: <b>${card.name}</b>${move === "flow" ? ` FLOW ×${S.streak}` : move === "break" ? " BREAK" : ""}${dealt ? ` −${dealt}♥` : ""}`);
+  if (!S.turnSuits.includes(card.suit)) S.turnSuits.push(card.suit);
+  if (!S.confluenceDone && S.turnSuits.length >= 3 && S.rival.hp > 0) {
+    S.confluenceDone = true; S.player.energy += 1; drawCards(S.player, 1);
+    S.player.hp = Math.min(S.player.maxHp, S.player.hp + 3); S.score += 150;
+    banner("CONFLUENCE! +1 ⚡ · draw · +3 ♥", 1350); sfx("confluence");
+    burst(640, 300, 52, ["#ff7a3c", "#2fd4c4", "#7ee081", "#ffd166"]);
+    floater("CONFLUENCE", 520, 210, "gold"); addLog("<b>Confluence!</b> 3 suits in one turn");
+  }
   checkSurge(true);
   S.tutorialDone = true;
   renderAll();
@@ -286,7 +336,8 @@ async function endTurn() {
     // Weak shaves the rival's damage this turn.
     const savedPower = card.power;
     if (S.rival.weak && ["strike", "nova", "drain", "hex"].includes(card.kind)) card.power = Math.max(0, card.power - S.rival.weak);
-    applyCard(card, S.rival, S.player, false);
+    const rDealt = applyCard(card, S.rival, S.player, false);
+    addLog(`${cap.name.split(" ").pop()}: <b>${card.name}</b>${rDealt ? ` −${rDealt}♥` : ""}`);
     card.power = savedPower;
     checkSurge(false);
     renderAll();
@@ -302,7 +353,7 @@ async function endTurn() {
   S.player.energy = S.player.maxEnergy;
   S.rival.maxEnergy = cap.energy; S.rival.energy = cap.energy;
   drawCards(S.player, 2); drawCards(S.rival, 2);
-  S.lane = []; S.streak = Math.min(S.streak, 1);
+  S.lane = []; S.streak = Math.min(S.streak, 1); S.turnSuits = []; S.confluenceDone = false;
   S.busy = false;
   intentText(); renderAll(true); sfx("deal");
   hint(`Turn ${S.turn}. Current runs ${S.current ? SUITS[S.current].name : "still"} — FLOW with ${S.current ? SUITS[S.current].name : "any suit"}, or BREAK to steal momentum.`);
@@ -316,8 +367,13 @@ function startDuel(keepHp = null) {
   S.rival = newDuelist(cap.hp, cap.deck.concat(cap.deck));
   S.rival.energy = S.rival.maxEnergy = cap.energy;
   S.current = null; S.streak = 0; S.momentum = 0; S.lane = []; S.turn = 1; S.busy = false;
+  S.turnSuits = []; S.confluenceDone = false; S.log = [];
+  S.edict = pick(EDICTS);
+  if (S.edict.id === "gilded-bank") S.momentum = 2;
   S.screen = "duel";
-  drawCards(S.player, 5); drawCards(S.rival, 4);
+  drawCards(S.player, S.edict.id === "swift-current" ? 6 : 5); drawCards(S.rival, 4);
+  if (S.edict.id === "swift-current") S.player.energy += 1;
+  addLog(`Edict: <b>${S.edict.name}</b> — ${S.edict.text}`);
   hideOverlay(); intentText(); renderAll(true);
   banner(`DUEL ${S.captainIdx + 1} — ${cap.name.toUpperCase()}`, 1400);
   speak(cap.lines.start); sfx("deal");
@@ -343,7 +399,12 @@ function showDraft() {
     <h1 class="title small">Draft a Card</h1>
     <p class="hook">Heal <b class="flow">8 ♥</b> and add one card to your deck before
     <b>${CAPTAINS[S.captainIdx + 1].name}</b> — ${CAPTAINS[S.captainIdx + 1].title}.</p>
-    <div class="draft-row">${offers.map((c) => `<button class="card draft ${c.suit} ${c.rare ? "rare" : ""}" data-id="${c.id}">${cardHTML(c)}</button>`).join("")}</div>
+    <div class="draft-row">${offers.map((c) => {
+      const inDeck = S.deckList.filter((id) => CARD_BY_ID[id].suit === c.suit).length;
+      const syn = c.rare ? `<span class="flow-tag flow">RARE</span>` : inDeck >= 5 ? `<span class="flow-tag flow">FLOW synergy ×${inDeck}</span>` : `<span class="flow-tag break">new angle</span>`;
+      return `<button class="card draft ${c.suit} ${c.rare ? "rare" : ""}" data-id="${c.id}">${cardHTML(c, syn)}</button>`;
+    }).join("")}</div>
+    <div class="best-line">Your deck: ${S.deckList.length} cards · ${SUIT_KEYS.map((k) => `${SUITS[k].icon} ${S.deckList.filter((id) => CARD_BY_ID[id].suit === k).length}`).join(" · ")}</div>
     <button class="ghost-btn" id="draft-skip">Skip — heal 14 ♥ instead</button>`);
   document.querySelectorAll(".card.draft").forEach((el) => el.addEventListener("click", () => {
     S.deckList.push(el.dataset.id); sfx("draft");
@@ -408,9 +469,10 @@ function showTitle() {
     each match hits <b>+50% harder</b>. Break it with another suit to <b class="break">steal momentum</b> and draw.
     Out-duel <b>five river captains</b> and draft your deck stronger after every win.</p>
     <div class="suit-row">${SUIT_KEYS.map((k) => `<span class="suit-chip ${k}">${SUITS[k].icon} ${SUITS[k].name}</span>`).join("")}</div>
+    <div class="feature-row"><span>28 illustrated cards</span><span>5 captains, real AI</span><span>draft after every win</span><span>River Edicts</span><span>Confluence combos</span><span>synth river soundtrack</span></div>
     <button class="big-btn" id="play">▶ &nbsp;SET SAIL</button>
     <button class="ghost-btn" id="how">How to play</button>
-    <div class="captains">${CAPTAINS.map((c) => `<div class="captain"><div class="face" style="color:${c.hue}">${c.face}</div><b>${c.name}</b><small>${c.title}<br>♥ ${c.hp}</small></div>`).join("")}</div>
+    <div class="captains">${CAPTAINS.map((c, i) => `<div class="captain"><div class="face">${captainPortrait(c, i)}</div><b>${c.name}</b><small>${c.title}<br>♥ ${c.hp}</small></div>`).join("")}</div>
     ${S.best ? `<div class="best-line">Best score: ★ ${S.best} · Keys: 1–8 play card · Enter end turn · M sound · H help</div>` : `<div class="best-line">Keys: 1–8 play card · Enter end turn · M sound · H help</div>`}`);
   $("play").addEventListener("click", () => { startPad(); sfx("flow"); newRun(); });
   $("how").addEventListener("click", showHelp);
@@ -424,6 +486,7 @@ function showHelp() {
       <div class="rule"><h3>≋ The Current</h3><p>The last card played sets the Current's suit — shown in the glowing orb. Your cards are tagged <b>FLOW!</b> or <b>BREAK</b> so you always know.</p></div>
       <div class="rule"><h3>✦ FLOW to hit harder</h3><p>Play the Current's suit again: streak ×2, ×3… and every effect grows <b>+50% per streak</b>. A FLOW ×3 Falling Star deals 30.</p></div>
       <div class="rule"><h3>↯ BREAK to steal</h3><p>Play a different suit: momentum swings <b>2 toward you</b> and you <b>draw a card</b>. Fill momentum for a <b>River Surge: +2 energy</b>.</p></div>
+      <div class="rule"><h3>✦ Edicts &amp; Confluence</h3><p>Each duel rolls a <b>River Edict</b> blessing. Play <b>3 different suits in one turn</b> for a <b>Confluence</b>: +1 energy, draw, heal 3. Card badges preview real FLOW damage — watch for <b>☠ LETHAL</b>.</p></div>
       <div class="rule"><h3>♚ Five captains</h3><p>Watch each rival's <b>telegraphed intent</b>, guard before big turns, and draft a new card after every victory. Beat Old Man Current to own the river.</p></div>
     </div>
     <button class="big-btn" id="help-back">← BACK</button>`);
@@ -462,16 +525,19 @@ function stageShot(n) {
   S.rival.hand = ["furnace-oar", "undertow", "eclipse", "seed-bomb"];
   S.lane = ["cinder-spark", "ash-veil", "furnace-oar"];
   S.current = "ember"; S.streak = 3; S.momentum = 3; S.turn = 6; S.screen = "duel";
+  S.edict = EDICTS[3]; S.turnSuits = ["ember", "tide"]; S.confluenceDone = false;
+  S.log = ["You: <b>Furnace Oar</b> FLOW ×3 −20♥", "Vesper: <b>Eclipse</b> −5♥", "Edict: <b>Starfall</b> — FLOW +75%/streak"];
   S.stats = { damage: 96, bestFlow: 3, cardsPlayed: 14 };
   hideOverlay(); intentText(); renderAll();
   speak(CAPTAINS[2].lines.flow);
   hint("FLOW ×3! Another EMBER card hits double — or BREAK with TIDE to steal momentum + draw.");
   burst(640, 290, 46, SUIT_COLORS.ember); burst(300, 140, 30, SUIT_COLORS.star);
   if (n === 2) { S.captainIdx = 0; S.wins = 0; S.score = 0; S.best = 0; S.current = null; S.streak = 0; S.momentum = 0; S.lane = [];
+    S.edict = null; S.log = []; S.turnSuits = []; S.confluenceDone = false;
     S.player = newDuelist(30, S.deckList); S.rival = newDuelist(CAPTAINS[0].hp, CAPTAINS[0].deck);
     drawCards(S.player, 5); drawCards(S.rival, 4); $("speech").hidden = true; hint(""); $("rival-intent").textContent = "Intent: —"; renderAll(); showTitle(); }
   if (n === 3) { S.wins = 5; S.captainIdx = 4; S.score = 4920; S.best = 4920; S.player.hp = 19; S.rival.hp = 0; $("speech").hidden = true; renderAll(); campaignWon(); }
-  if (n === 4) { S.captainIdx = 3; S.wins = 3; S.score = 2610; S.best = 2610; S.player.hp = 0; $("speech").hidden = true; renderAll(); duelLost(); }
+  if (n === 4) { S.captainIdx = 2; S.wins = 3; S.score = 2610; S.best = 2610; S.rival.hp = 0; $("speech").hidden = true; renderAll(); showDraft(); }
 }
 function selfTest() {
   const log = [];
@@ -493,6 +559,14 @@ function selfTest() {
   drawCards(S.player, 5); ok("draw fills hand", S.player.hand.length === 5);
   S.rival.hand = ["furnace-oar", "mist-wall"]; S.rival.energy = 4;
   ok("rival plans a move", planRival().length >= 1);
+  S.edict = EDICTS[0];
+  ok("ember-dawn edict +2", edictBonus(CARD_BY_ID["lantern-lash"], true) === 2 && edictBonus(CARD_BY_ID["lantern-lash"], false) === 0);
+  S.edict = EDICTS[3]; S.current = "star"; S.streak = 2;
+  ok("starfall flow +75%", flowMultiplier() === 1.75);
+  S.rival.hp = 10; S.rival.shield = 0;
+  ok("preview flags lethal", previewValue(CARD_BY_ID["falling-star"]).lethal === true);
+  S.edict = null;
+  ok("6 edicts defined", EDICTS.length === 6);
   const passed = log.every((l) => l.startsWith("PASS"));
   document.title = passed ? "TEST PASS" : "TEST FAIL";
   showOverlay(`<div class="kicker">Self-test</div><h1 class="title small">${passed ? "TEST PASS" : "TEST FAIL"}</h1>
