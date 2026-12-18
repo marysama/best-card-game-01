@@ -3,7 +3,7 @@
 // (streak multiplier), break it with another suit to steal momentum + draw.
 // Out-duel five river captains; draft a card after each victory.
 import { SUITS, SUIT_KEYS, CARDS, CARD_BY_ID, STARTER_DECK, CAPTAINS } from "./cards.js";
-import { sfx, setMuted, startPad } from "./audio.js";
+import { sfx, setMuted, startPad, setFlowLevel } from "./audio.js";
 import { Shake, Particles, stagger } from "./juice.js";
 import { cardArt, captainPortrait, ferrymanPortrait } from "./art.js";
 
@@ -21,7 +21,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wait = (ms) => new Promise((r) => setTimeout(r, reducedMotion ? Math.min(ms, 60) : ms));
 
 const S = {
-  screen: "title", captainIdx: 0, turn: 1, busy: false, tutorialDone: false,
+  screen: "title", captainIdx: 0, turn: 1, busy: false,
+  tutorialDone: !!localStorage.getItem("gilded-tutorial-done") || +(localStorage.getItem("gilded-best") || 0) > 0, tutStep: 0,
   player: null, rival: null, current: null, streak: 0, momentum: 0,
   lane: [], score: 0, deckList: [...STARTER_DECK], wins: 0, best: +(localStorage.getItem("gilded-best") || 0),
   sound: true, stats: { damage: 0, bestFlow: 0, cardsPlayed: 0 },
@@ -108,8 +109,16 @@ function renderPanels() {
   $("log").innerHTML = S.log.map((l) => `<div>${l}</div>`).join("");
   $("rival-portrait").style.background = `radial-gradient(circle at 32% 28%, ${cap.hue}, #1c1030 78%)`;
   $("rival-hp").textContent = Math.max(0, r.hp); $("player-hp").textContent = Math.max(0, p.hp);
-  $("rival-hp-fill").style.width = `${clamp((r.hp / r.maxHp) * 100, 0, 100)}%`;
-  $("player-hp-fill").style.width = `${clamp((p.hp / p.maxHp) * 100, 0, 100)}%`;
+  for (const [fillId, ghostId, who] of [["rival-hp-fill", "rival-hp-ghost", r], ["player-hp-fill", "player-hp-ghost", p]]) {
+    const pctHp = clamp((who.hp / who.maxHp) * 100, 0, 100), ghost = $(ghostId);
+    $(fillId).style.width = `${pctHp}%`;
+    // Ghost bar: damage leaves a pale trail that drains after a beat;
+    // healing snaps the ghost up with the fill so it never lies low.
+    if (pctHp >= parseFloat(ghost.dataset.pct || "100")) { ghost.style.transitionDelay = "0s"; }
+    else ghost.style.transitionDelay = ".38s";
+    ghost.style.width = `${pctHp}%`; ghost.dataset.pct = pctHp;
+  }
+  setFlowLevel(S.screen === "duel" ? S.streak : 0);
   for (const [id, who] of [["rival-shield", r], ["player-shield", p]]) {
     $(id).hidden = who.shield <= 0; $(id).textContent = `⛨ ${who.shield}`;
   }
@@ -144,6 +153,7 @@ function renderHand(dealt = false) {
   hand.querySelectorAll(".card").forEach((el) => {
     el.addEventListener("click", () => playFromHand(+el.dataset.i, el));
     el.addEventListener("mouseenter", () => sfx("hover"));
+    bindTilt(el);
   });
   $("rival-hand").innerHTML = S.rival.hand.map((_, i) => {
     const m = S.rival.hand.length, tilt = (i - (m - 1) / 2) * -4;
@@ -155,7 +165,77 @@ function renderHand(dealt = false) {
   }).join("");
   $("btn-end").disabled = S.busy || S.screen !== "duel";
 }
-function renderAll(dealt = false) { renderPanels(); renderHand(dealt); }
+function renderAll(dealt = false) { renderPanels(); renderHand(dealt); if (S.tutStep) positionTutorial(); }
+
+/* Layered card tilt (technique after Atropos, MIT; written from scratch):
+   art/name/cost sit at different translateZ depths, a glare spot follows the
+   pointer, rare/FLOW foil sheen shifts with it, shadow projects opposite. */
+function bindTilt(el) {
+  if (reducedMotion || el.dataset.tiltBound) return;
+  el.dataset.tiltBound = "1";
+  let raf = 0;
+  el.addEventListener("pointermove", (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const px = clamp((e.clientX - r.left) / r.width, 0, 1), py = clamp((e.clientY - r.top) / r.height, 0, 1);
+      el.style.setProperty("--ry", `${((px - 0.5) * 17).toFixed(2)}deg`);
+      el.style.setProperty("--rx", `${((0.5 - py) * 13).toFixed(2)}deg`);
+      el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+      el.style.setProperty("--glare", "1");
+      el.style.setProperty("--shx", `${((0.5 - px) * 26).toFixed(1)}px`);
+    });
+  });
+  el.addEventListener("pointerleave", () => {
+    el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg");
+    el.style.setProperty("--glare", "0"); el.style.setProperty("--shx", "0px");
+  });
+}
+
+/* Spotlight tutorial (technique after Driver.js, MIT; written from scratch):
+   three action-driven steps in the first duel only. The dim ring never
+   blocks the table, Skip is always there, and finishing or skipping is
+   remembered so returning players are never bothered again. */
+const TUT_STEPS = [
+  { target: () => $("current-orb"), text: "This orb is <b>the Current</b>. The last card played sets its suit — match that suit to <b>FLOW</b> for +50% power per streak." },
+  { target: () => $("hand").querySelector(".card.tutorial") || $("hand").querySelector(".card:not(.unplayable)"),
+    text: "Play the glowing card. Its suit becomes the Current — next turn, matching it starts your <b>FLOW</b> streak." },
+  { target: () => $("momentum-wrap"),
+    text: "Watch <b>Intent</b> (top-left) to know what is coming, and <b>Momentum</b> here: BREAK with another suit to steal it and draw. Fill it for a River Surge!" },
+];
+function stageRect(el) {
+  const stage = $("stage").getBoundingClientRect(), r = el.getBoundingClientRect(), k = 1280 / stage.width;
+  return { left: (r.left - stage.left) * k, top: (r.top - stage.top) * k, width: r.width * k, height: r.height * k };
+}
+function positionTutorial() {
+  if (!S.tutStep || S.screen !== "duel") return;
+  const step = TUT_STEPS[S.tutStep - 1], el = step.target();
+  if (!el) return;
+  const r = stageRect(el), ring = $("tut-ring"), tip = $("tut-tip"), pad = 9;
+  ring.style.left = `${r.left - pad}px`; ring.style.top = `${r.top - pad}px`;
+  ring.style.width = `${r.width + pad * 2}px`; ring.style.height = `${r.height + pad * 2}px`;
+  $("tut-step").textContent = `Step ${S.tutStep} of 3`;
+  $("tut-text").innerHTML = step.text;
+  $("tut-next").textContent = S.tutStep === 2 ? "Play it ↑" : S.tutStep === 3 ? "Got it ✓" : "Next →";
+  const tipW = 318, below = r.top + r.height + 18;
+  tip.style.left = `${clamp(r.left + r.width / 2 - tipW / 2, 14, 1280 - tipW - 14)}px`;
+  tip.style.top = `${below + 150 < 720 ? below : Math.max(14, r.top - 168)}px`;
+  $("rival-intent").classList.toggle("tut-glow", S.tutStep === 3);
+}
+function showTutorialStep(n) {
+  S.tutStep = n;
+  $("tutorial").hidden = n === 0;
+  if (n) requestAnimationFrame(positionTutorial);
+}
+function endTutorial() {
+  S.tutorialDone = true; S.tutStep = 0;
+  localStorage.setItem("gilded-tutorial-done", "1");
+  $("tutorial").hidden = true;
+  $("rival-intent").classList.remove("tut-glow");
+  if (S.screen === "duel") renderAll();
+}
 function hint(text) { $("hint").textContent = text; }
 function banner(text, ms = 1150) {
   const b = $("banner"); b.textContent = text; b.hidden = false;
@@ -283,7 +363,7 @@ async function playFromHand(i, el) {
     floater("CONFLUENCE", 520, 210, "gold"); addLog("<b>Confluence!</b> 3 suits in one turn");
   }
   checkSurge(true);
-  S.tutorialDone = true;
+  if (S.tutStep && S.tutStep < 3) showTutorialStep(3);
   renderAll();
   hint(S.rival.hp <= 0 ? "" : move === "flow" ? `FLOW ×${S.streak}! Another ${SUITS[S.current].name} card hits even harder — or BREAK for momentum + a card.`
     : `The current runs ${SUITS[S.current].name}. Match it to FLOW, break it to steal momentum.`);
@@ -375,6 +455,7 @@ function startDuel(keepHp = null) {
   if (S.edict.id === "swift-current") S.player.energy += 1;
   addLog(`Edict: <b>${S.edict.name}</b> — ${S.edict.text}`);
   hideOverlay(); intentText(); renderAll(true);
+  if (!S.tutorialDone && S.captainIdx === 0 && !params.has("shot") && !params.has("test")) setTimeout(() => { if (!S.tutorialDone && S.screen === "duel" && !S.tutStep) showTutorialStep(1); }, reducedMotion ? 60 : 1250);
   banner(`DUEL ${S.captainIdx + 1} — ${cap.name.toUpperCase()}`, 1400);
   speak(cap.lines.start); sfx("deal");
   hint("Play a card: its suit becomes the Current. Then match it to FLOW — or break it to steal momentum.");
@@ -406,10 +487,10 @@ function showDraft() {
     }).join("")}</div>
     <div class="best-line">Your deck: ${S.deckList.length} cards · ${SUIT_KEYS.map((k) => `${SUITS[k].icon} ${S.deckList.filter((id) => CARD_BY_ID[id].suit === k).length}`).join(" · ")}</div>
     <button class="ghost-btn" id="draft-skip">Skip — heal 14 ♥ instead</button>`);
-  document.querySelectorAll(".card.draft").forEach((el) => el.addEventListener("click", () => {
+  document.querySelectorAll(".card.draft").forEach((el) => { bindTilt(el); el.addEventListener("click", () => {
     S.deckList.push(el.dataset.id); sfx("draft");
     S.captainIdx++; startDuel(Math.min(30, S.player.hp + 8));
-  }));
+  }); });
   $("draft-skip").addEventListener("click", () => { S.captainIdx++; startDuel(Math.min(30, S.player.hp + 14)); });
 }
 function endStatsHTML() {
@@ -451,7 +532,7 @@ function duelLost() {
 }
 function newRun() {
   S.captainIdx = 0; S.wins = 0; S.score = 0; S.deckList = [...STARTER_DECK];
-  S.tutorialDone = false; S.stats = { damage: 0, bestFlow: 0, cardsPlayed: 0 };
+  S.tutStep = 0; $("tutorial").hidden = true; S.stats = { damage: 0, bestFlow: 0, cardsPlayed: 0 };
   startDuel(30);
 }
 
@@ -469,7 +550,7 @@ function showTitle() {
     each match hits <b>+50% harder</b>. Break it with another suit to <b class="break">steal momentum</b> and draw.
     Out-duel <b>five river captains</b> and draft your deck stronger after every win.</p>
     <div class="suit-row">${SUIT_KEYS.map((k) => `<span class="suit-chip ${k}">${SUITS[k].icon} ${SUITS[k].name}</span>`).join("")}</div>
-    <div class="feature-row"><span>28 illustrated cards</span><span>5 captains, real AI</span><span>draft after every win</span><span>River Edicts</span><span>Confluence combos</span><span>synth river soundtrack</span></div>
+    <div class="feature-row"><span>28 illustrated cards</span><span>5 captains, real AI</span><span>draft after every win</span><span>River Edicts</span><span>Confluence combos</span><span>synth river soundtrack</span><span>3-step guided first duel</span><span>adaptive FLOW music</span></div>
     <button class="big-btn" id="play">▶ &nbsp;SET SAIL</button>
     <button class="ghost-btn" id="how">How to play</button>
     <div class="captains">${CAPTAINS.map((c, i) => `<div class="captain"><div class="face">${captainPortrait(c, i)}</div><b>${c.name}</b><small>${c.title}<br>♥ ${c.hp}</small></div>`).join("")}</div>
@@ -495,6 +576,12 @@ function showHelp() {
 
 /* ---------------- input ---------------- */
 $("btn-end").addEventListener("click", endTurn);
+$("tut-skip").addEventListener("click", endTutorial);
+$("tut-next").addEventListener("click", () => {
+  if (S.tutStep === 1) showTutorialStep(2);
+  else if (S.tutStep === 3) endTutorial();
+  else if (S.tutStep === 2) { const el = TUT_STEPS[1].target(); if (el) playFromHand(+el.dataset.i, el); }
+});
 $("btn-restart").addEventListener("click", () => { sfx("turn"); newRun(); });
 $("btn-help").addEventListener("click", showHelp);
 $("btn-sound").addEventListener("click", (e) => { S.sound = !S.sound; setMuted(!S.sound); e.currentTarget.classList.toggle("off", !S.sound); if (S.sound) sfx("flow"); });
@@ -513,7 +600,7 @@ function fitStage() {
   $("stage").style.transform = scale < 1 ? `scale(${scale})` : "";
   $("stage").style.marginLeft = scale < 1 ? `${(innerWidth - 1280 * scale) / 2}px` : "auto";
 }
-addEventListener("resize", fitStage); fitStage();
+addEventListener("resize", () => { fitStage(); positionTutorial(); }); fitStage();
 
 /* ---------------- screenshot staging & self-test ---------------- */
 function stageShot(n) {
@@ -529,6 +616,7 @@ function stageShot(n) {
   S.log = ["You: <b>Furnace Oar</b> FLOW ×3 −20♥", "Vesper: <b>Eclipse</b> −5♥", "Edict: <b>Starfall</b> — FLOW +75%/streak"];
   S.stats = { damage: 96, bestFlow: 3, cardsPlayed: 14 };
   hideOverlay(); intentText(); renderAll();
+  const rg = $("rival-hp-ghost"); rg.style.transition = "none"; rg.style.width = "72%"; rg.dataset.pct = 72;
   speak(CAPTAINS[2].lines.flow);
   hint("FLOW ×3! Another EMBER card hits double — or BREAK with TIDE to steal momentum + draw.");
   burst(640, 290, 46, SUIT_COLORS.ember); burst(300, 140, 30, SUIT_COLORS.star);
@@ -567,6 +655,9 @@ function selfTest() {
   ok("preview flags lethal", previewValue(CARD_BY_ID["falling-star"]).lethal === true);
   S.edict = null;
   ok("6 edicts defined", EDICTS.length === 6);
+  ok("tutorial has 3 steps", TUT_STEPS.length === 3 && TUT_STEPS.every((t) => typeof t.target === "function"));
+  ok("ghost hp bars present", !!$("rival-hp-ghost") && !!$("player-hp-ghost"));
+  ok("flow level setter safe", (setFlowLevel(9), setFlowLevel(0), true));
   const passed = log.every((l) => l.startsWith("PASS"));
   document.title = passed ? "TEST PASS" : "TEST FAIL";
   showOverlay(`<div class="kicker">Self-test</div><h1 class="title small">${passed ? "TEST PASS" : "TEST FAIL"}</h1>
@@ -578,4 +669,4 @@ const shot = parseInt(params.get("shot") || "0", 10);
 if (params.has("test")) selfTest();
 else if (shot >= 1 && shot <= 4) stageShot(shot);
 else showTitle();
-window.__gilded = { S, playFromHand, endTurn, newRun, startDuel, CARD_BY_ID };
+window.__gilded = { S, playFromHand, endTurn, newRun, startDuel, CARD_BY_ID, endTutorial, showTutorialStep };

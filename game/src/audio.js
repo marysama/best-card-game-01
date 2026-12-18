@@ -1,5 +1,8 @@
 // Gilded Current — synthesised WebAudio: layered one-shots, pitch jitter,
-// a low river-pad underneath. No audio files, starts on first gesture.
+// a low river-pad underneath, and an adaptive pentatonic pluck score whose
+// layers open with your FLOW streak (lookahead scheduler technique after
+// Tone.js, MIT — written from scratch, no library bundled).
+// No audio files, starts on first gesture; M mutes everything.
 
 let ctx = null, master = null, padNodes = null;
 export let muted = false;
@@ -71,7 +74,9 @@ export function sfx(kind, level = 1) {
 
 // Gentle two-oscillator river pad with slow filter breathing.
 export function startPad() {
-  const ac = ensure(); if (!ac || padNodes) return;
+  const ac = ensure(); if (!ac) return;
+  startMusic();
+  if (padNodes) return;
   const gain = ac.createGain(); gain.gain.value = 0.028;
   const filter = ac.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 420;
   const lfo = ac.createOscillator(), lfoGain = ac.createGain();
@@ -91,4 +96,47 @@ export function startPad() {
   }, 8000);
   filter.connect(gain).connect(master);
   padNodes = { gain, oscs, lfo };
+}
+
+/* ---------- adaptive score: FLOW opens the layers ---------- */
+let flowLevel = 0, musicTimer = null, nextNoteAt = 0, musicStep = 0;
+const SCALE = [220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33, 659.25, 783.99];
+const ARP = [0, 2, 4, 5, 4, 2, 3, 4, 0, 2, 4, 7, 5, 4, 3, 2];
+export function setFlowLevel(level) { flowLevel = Math.max(0, Math.min(5, level | 0)); }
+function pluck(freq, at, vol, dur = 0.42) {
+  const ac = ctx; if (!ac) return;
+  const osc = ac.createOscillator(), harm = ac.createOscillator(), gain = ac.createGain(), filt = ac.createBiquadFilter();
+  osc.type = "triangle"; osc.frequency.value = freq;
+  harm.type = "sine"; harm.frequency.value = freq * 2;
+  const harmGain = ac.createGain(); harmGain.gain.value = 0.32;
+  filt.type = "lowpass"; filt.frequency.value = 2400;
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(vol, at + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+  osc.connect(filt); harm.connect(harmGain).connect(filt);
+  filt.connect(gain).connect(master);
+  osc.start(at); harm.start(at); osc.stop(at + dur + 0.03); harm.stop(at + dur + 0.03);
+}
+function scheduleStep(step, at) {
+  // Layer 0 always: a quiet river-root pluck on the bar.
+  if (step % 8 === 0) pluck(SCALE[0] / 2, at, 0.055, 0.9);
+  if (step % 8 === 4) pluck(SCALE[3] / 2, at, 0.04, 0.8);
+  // FLOW x2+: pentatonic arpeggio, quantised to eighth notes.
+  if (flowLevel >= 2) pluck(SCALE[ARP[step % 16]], at, 0.045 + flowLevel * 0.006);
+  // FLOW x3+: sparkle octave answers on off-beats.
+  if (flowLevel >= 3 && step % 2 === 1) pluck(SCALE[ARP[(step + 5) % 16]] * 2, at, 0.026, 0.3);
+  // FLOW x4-5: a fifth shimmer rides the top of the bar.
+  if (flowLevel >= 4 && step % 4 === 2) pluck(SCALE[4] * 2, at, 0.032, 0.55);
+}
+function startMusic() {
+  const ac = ensure(); if (!ac || musicTimer) return;
+  const eighth = 60 / 92 / 2; // 92 BPM, eighth-note grid
+  nextNoteAt = ac.currentTime + 0.06; musicStep = 0;
+  musicTimer = setInterval(() => {
+    if (!ctx) return;
+    while (nextNoteAt < ctx.currentTime + 0.14) { // lookahead window
+      if (!muted) scheduleStep(musicStep, nextNoteAt);
+      nextNoteAt += eighth; musicStep = (musicStep + 1) % 64;
+    }
+  }, 27);
 }
