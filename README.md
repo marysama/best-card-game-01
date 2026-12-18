@@ -10,9 +10,17 @@ card. Out-duel five river captains, draft your deck stronger after every
 victory, and take the river from Old Man Current himself.
 
 A complete, original card game that runs in a desktop browser from static
-files: no network, no build step, no image or audio assets. Every card,
-portrait and particle is drawn with CSS/canvas, and every sound — layered
-card snaps, flow chimes, a breathing river pad — is synthesised with WebAudio.
+files: no network, no build step, no image or audio assets. All 28 cards
+carry their own procedurally illustrated SVG river scene, the five captains
+have distinct portraits, and every sound — layered card snaps, FLOW chimes
+that climb in pitch with your streak, a chord-drifting river pad — is
+synthesised with WebAudio.
+
+**New in v2 (after blind round 1):** River Edicts (a different blessing
+rolled every duel), Confluence combos (3 suits in one turn), live damage
+previews with ☠ LETHAL flags on every card, a combat log, draft synergy
+tags with deck composition, illustrated card art + captain portraits, a
+moonlit river scenery, and pitch-climbing FLOW audio.
 
 ## How to play
 
@@ -32,6 +40,11 @@ Open `game/index.html` in desktop Chrome (or serve `game/` with
   know when to guard, heal, or race them down. Weak, shield, drain, surge
   and draw cards round out 28 cards across four suits — Ember, Tide, Leaf,
   Star.
+- **River Edicts & Confluence:** each duel rolls one of six blessings
+  (Ember Dawn +2, High Tide, Leafshade, Starfall FLOW +75%/streak, Swift
+  Current, Gilded Bank). Play three different suits in a single turn to
+  trigger a **Confluence**: +1 energy, draw a card, heal 3. Every card in
+  hand previews its real FLOW-adjusted value, flagging lethal plays.
 - **Five captains:** Pippa Lark (♥26) → Brother Anselm (♥32) → Captain
   Vesper (♥38) → The Gilded Widow (♥44) → Old Man Current (♥52). Their
   blunder rate falls and their decks sharpen as you climb. After each win,
@@ -52,14 +65,16 @@ Open `game/index.html` in desktop Chrome (or serve `game/` with
 ## Screenshots
 
 Real renders of the game's own code, staged with `?shot=1..4`:
-`1-duel-flow.jpg` (cover: FLOW ×3 mid-duel vs Captain Vesper),
-`2-title.jpg`, `3-victory.jpg`, `4-defeat.jpg`. `?test=1` runs the
+`1-duel-flow.jpg` (cover: FLOW ×3 mid-duel vs Captain Vesper, Starfall
+edict, Confluence pips, damage previews), `2-title.jpg`, `3-victory.jpg`,
+`4-draft.jpg` (rare draft with synergy tags). `?test=1` runs the
 built-in self-test (rules, flow/break, shield-piercing, AI planning).
 
 ## Tech & credits
 
 Static HTML/CSS/ES modules under `game/` (`src/game.js` rules + rendering,
-`src/cards.js` card pool + captains, `src/audio.js` synth SFX,
+`src/cards.js` card pool + captains, `src/art.js` procedural SVG
+illustration, `src/audio.js` synth SFX + river pad,
 `src/juice.js` easing/trauma-shake/particles). Best score persists in
 `localStorage`. `main.ts` (Node 22) hands in `game/`, `screenshots/` and
 `dossier.json` via the vendored `vendor/makefun-game.ts`, copied unchanged
