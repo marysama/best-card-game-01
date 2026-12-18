@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilded Current — a river-duel card game</title>
+<meta name="description" content="Every card bends the river. Match the current to double your power, break it to steal momentum, and out-duel five river captains.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>≋</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="fx" width="1280" height="720" aria-hidden="true"></canvas>
+  <div id="river" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <header id="topbar">
+    <div class="brand"><span class="brand-mark">≋</span> GILDED&nbsp;CURRENT</div>
+    <div id="ladder" aria-label="Captain ladder"></div>
+    <div class="top-actions">
+      <span id="score-chip" title="Score">★ 0</span>
+      <button id="btn-help" class="icon-btn" title="How to play (H)">?</button>
+      <button id="btn-sound" class="icon-btn" title="Sound on/off (M)">♪</button>
+      <button id="btn-motion" class="icon-btn" title="Reduced motion">◐</button>
+      <button id="btn-restart" class="icon-btn" title="Restart run (R)">↻</button>
+    </div>
+  </header>
+
+  <main id="table">
+    <section id="rival-zone" class="zone">
+      <div class="duelist rival-card" id="rival-panel">
+        <div class="portrait" id="rival-portrait"><span id="rival-face">♞</span></div>
+        <div class="duelist-info">
+          <div class="duelist-name" id="rival-name">Captain Vesper</div>
+          <div class="duelist-title" id="rival-title">Keeper of the Ninth Lock</div>
+          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar"><div id="rival-hp-fill"></div></div><b id="rival-hp">34</b><span class="shield-chip" id="rival-shield" hidden>⛨ 0</span></div>
+          <div class="intent" id="rival-intent">Intent: —</div>
+        </div>
+        <div id="speech" hidden></div>
+      </div>
+      <div id="rival-hand" aria-label="Rival hand (face down)"></div>
+      <div class="pile rival-pile"><div class="pile-card back"></div><span id="rival-deck-count">20</span></div>
+    </section>
+
+    <section id="mid-zone">
+      <div id="current-orb" title="The current: match its suit to FLOW, play another suit to BREAK">
+        <div id="current-icon">≋</div>
+        <div id="current-label">THE CURRENT<br><b>—</b></div>
+      </div>
+      <div id="played-lane" aria-label="Cards played this turn"></div>
+      <div id="momentum-wrap">
+        <div id="combo-badge" hidden>FLOW ×2</div>
+        <div id="momentum-label">MOMENTUM</div>
+        <div id="momentum"><div id="momentum-fill"></div><div id="momentum-needle"></div></div>
+        <div id="momentum-caption">match the suit to flow · break it to steal</div>
+      </div>
+      <div id="banner" hidden></div>
+    </section>
+
+    <section id="player-zone" class="zone">
+      <div class="duelist player-card" id="player-panel">
+        <div class="portrait you"><span>⚓</span></div>
+        <div class="duelist-info">
+          <div class="duelist-name">You — the Ferryman</div>
+          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar you"><div id="player-hp-fill"></div></div><b id="player-hp">30</b><span class="shield-chip" id="player-shield" hidden>⛨ 0</span></div>
+          <div id="energy-row" aria-label="Energy"></div>
+        </div>
+      </div>
+      <div id="hand" aria-label="Your hand"></div>
+      <div class="pile player-pile"><div class="pile-card back gold"></div><span id="deck-count">25</span><small>deck</small></div>
+      <button id="btn-end">END TURN ⏎</button>
+    </section>
+    <div id="hint" role="status"></div>
+    <div id="floaters" aria-hidden="true"></div>
+  </main>
+
+  <section id="overlay" hidden>
+    <div id="overlay-card"></div>
+  </section>
+</div>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>

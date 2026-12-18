@@ -1,0 +1,82 @@
+// Gilded Current — synthesised WebAudio: layered one-shots, pitch jitter,
+// a low river-pad underneath. No audio files, starts on first gesture.
+
+let ctx = null, master = null, padNodes = null;
+export let muted = false;
+
+export function setMuted(value) {
+  muted = value;
+  if (master) master.gain.value = muted ? 0 : 0.9;
+}
+function ensure() {
+  if (typeof window === "undefined") return null;
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+function tone(freq, dur, type, vol, slideTo, delay = 0) {
+  const ac = ensure(); if (!ac) return;
+  const t0 = ac.currentTime + delay, jitter = 0.96 + Math.random() * 0.08;
+  const osc = ac.createOscillator(), gain = ac.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq * jitter, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(36, slideTo * jitter), t0 + dur);
+  gain.gain.setValueAtTime(vol, t0);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  osc.connect(gain).connect(master); osc.start(t0); osc.stop(t0 + dur + 0.03);
+}
+function noise(dur, vol, filterFreq, delay = 0) {
+  const ac = ensure(); if (!ac) return;
+  const t0 = ac.currentTime + delay;
+  const len = Math.max(1, (dur * ac.sampleRate) | 0);
+  const buf = ac.createBuffer(1, len, ac.sampleRate), data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const filter = ac.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = filterFreq; filter.Q.value = 0.8;
+  const gain = ac.createGain(); gain.gain.setValueAtTime(vol, t0);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  src.connect(filter).connect(gain).connect(master); src.start(t0);
+}
+
+// One call per game action; big events layer body + transient + sparkle.
+export function sfx(kind) {
+  if (muted) return;
+  switch (kind) {
+    case "hover": tone(1180, 0.04, "sine", 0.05); break;
+    case "deal": noise(0.09, 0.16, 2600); tone(660, 0.06, "triangle", 0.07, 440); break;
+    case "play": noise(0.12, 0.22, 1800); tone(330, 0.14, "triangle", 0.20, 196); tone(990, 0.07, "sine", 0.10); break;
+    case "flow": [523, 659, 784].forEach((f, i) => tone(f, 0.16, "sine", 0.16, f * 1.01, i * 0.055)); noise(0.2, 0.10, 3400, 0.02); break;
+    case "break": tone(220, 0.22, "sawtooth", 0.13, 110); noise(0.16, 0.2, 900); tone(1320, 0.09, "square", 0.05, 880, 0.03); break;
+    case "hit": tone(140, 0.18, "sine", 0.34, 62); noise(0.13, 0.26, 700); break;
+    case "bigHit": tone(98, 0.34, "sine", 0.45, 44); noise(0.3, 0.34, 520); tone(1568, 0.2, "triangle", 0.12, 784, 0.04); break;
+    case "shield": tone(880, 0.16, "triangle", 0.14, 1175); noise(0.1, 0.08, 4200); break;
+    case "heal": [659, 880, 1109].forEach((f, i) => tone(f, 0.2, "sine", 0.11, f, i * 0.07)); break;
+    case "draw": noise(0.08, 0.14, 3000); tone(784, 0.07, "triangle", 0.08, 1047); break;
+    case "error": tone(185, 0.14, "square", 0.08, 147); break;
+    case "turn": tone(440, 0.1, "triangle", 0.12, 587); break;
+    case "win": [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.34, "triangle", 0.18, f, i * 0.11)); noise(0.5, 0.08, 5200, 0.1); break;
+    case "lose": [392, 330, 262, 196].forEach((f, i) => tone(f, 0.4, "sine", 0.18, f * 0.94, i * 0.16)); break;
+    case "draft": tone(1047, 0.14, "sine", 0.14, 1568); noise(0.14, 0.1, 4600); break;
+  }
+}
+
+// Gentle two-oscillator river pad with slow filter breathing.
+export function startPad() {
+  const ac = ensure(); if (!ac || padNodes) return;
+  const gain = ac.createGain(); gain.gain.value = 0.028;
+  const filter = ac.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 420;
+  const lfo = ac.createOscillator(), lfoGain = ac.createGain();
+  lfo.frequency.value = 0.07; lfoGain.gain.value = 190;
+  lfo.connect(lfoGain).connect(filter.frequency); lfo.start();
+  const oscs = [110, 164.8, 220].map((f) => {
+    const o = ac.createOscillator(); o.type = "sine"; o.frequency.value = f;
+    o.connect(filter); o.start(); return o;
+  });
+  filter.connect(gain).connect(master);
+  padNodes = { gain, oscs, lfo };
+}
