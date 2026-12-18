@@ -22,11 +22,20 @@ previews with ☠ LETHAL flags on every card, a combat log, draft synergy
 tags with deck composition, illustrated card art + captain portraits, a
 moonlit river scenery, and pitch-climbing FLOW audio.
 
+**New in v4:** a **★ BEST PLAY advisor** — one gold ribbon always marks the
+strongest playable card (lethal first, then real damage through shield,
+Confluence completion, survival when hurt), with the reason on hover and
+the **B** key to play it. The spotlight tutorial no longer covers the
+opening duel: it only appears if a new player has not played a card after
+seven seconds. The title screen is trimmed to five feature chips so the
+first impression reads in one glance.
+
 **New in v3:** layered 3D card tilt — art, name and cost float at different
 depths, a glare spot follows your pointer, rare/FLOW cards carry a shifting
 foil sheen, and the shadow projects against the tilt. A three-step spotlight
 tutorial teaches the Current, your first play, and Intent/Momentum inside
-the first duel (skippable, remembered, never shown to returning players).
+the first duel — since v4 only for players idle seven seconds without
+playing a card (skippable, remembered, never shown to returning players).
 The soundtrack is now adaptive: a pentatonic pluck score on a lookahead
 scheduler opens new layers as your FLOW streak climbs, and both HP bars
 leave a pale ghost trail that drains a beat after damage lands.
@@ -65,6 +74,7 @@ Open `game/index.html` in desktop Chrome (or serve `game/` with
 | --- | --- |
 | Mouse / touch | Play a card, end turn, draft |
 | 1–8 | Play the card in that hand slot |
+| B | Play the ★ BEST PLAY advisor's pick |
 | Enter / Space | End turn |
 | H | How to play |
 | M | Sound on/off |
