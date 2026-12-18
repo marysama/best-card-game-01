@@ -22,6 +22,15 @@ previews with ☠ LETHAL flags on every card, a combat log, draft synergy
 tags with deck composition, illustrated card art + captain portraits, a
 moonlit river scenery, and pitch-climbing FLOW audio.
 
+**New in v3:** layered 3D card tilt — art, name and cost float at different
+depths, a glare spot follows your pointer, rare/FLOW cards carry a shifting
+foil sheen, and the shadow projects against the tilt. A three-step spotlight
+tutorial teaches the Current, your first play, and Intent/Momentum inside
+the first duel (skippable, remembered, never shown to returning players).
+The soundtrack is now adaptive: a pentatonic pluck score on a lookahead
+scheduler opens new layers as your FLOW streak climbs, and both HP bars
+leave a pale ghost trail that drains a beat after damage lands.
+
 ## How to play
 
 Open `game/index.html` in desktop Chrome (or serve `game/` with
@@ -72,12 +81,15 @@ built-in self-test (rules, flow/break, shield-piercing, AI planning).
 
 ## Tech & credits
 
-Static HTML/CSS/ES modules under `game/` (`src/game.js` rules + rendering,
-`src/cards.js` card pool + captains, `src/art.js` procedural SVG
-illustration, `src/audio.js` synth SFX + river pad,
-`src/juice.js` easing/trauma-shake/particles). Best score persists in
-`localStorage`. `main.ts` (Node 22) hands in `game/`, `screenshots/` and
-`dossier.json` via the vendored `vendor/makefun-game.ts`, copied unchanged
-from the competition kit. Game code is MIT-licensed (see `LICENSE`);
+Static HTML/CSS/ES modules under `game/` (`src/game.js` rules + rendering +
+tilt/tutorial, `src/cards.js` card pool + captains, `src/art.js` procedural
+SVG illustration, `src/audio.js` synth SFX + adaptive score,
+`src/juice.js` easing/trauma-shake/particles). Best score and tutorial
+completion persist in `localStorage`. `main.ts` (Node 22) hands in `game/`,
+`screenshots/` and `dossier.json` via the vendored
+`vendor/makefun-game.ts`, copied unchanged from the competition kit. Game
+code is MIT-licensed (see `LICENSE`). Techniques written from scratch after
+studying Atropos (nolimits4web, MIT — layered parallax cards), Driver.js
+(MIT — spotlight tours) and Tone.js (MIT — lookahead music scheduling);
 game-feel principles adapted from gamedev-skills' `game-feel` skill
-(Apache-2.0) — no third-party code or assets are bundled.
+(Apache-2.0). No third-party code or assets are bundled.
