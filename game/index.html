@@ -12,6 +12,32 @@
 <div id="stage">
   <canvas id="fx" width="1280" height="720" aria-hidden="true"></canvas>
   <div id="river" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <svg id="scenery" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="riverGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#2fd4c4" stop-opacity=".05"/><stop offset=".5" stop-color="#2fd4c4" stop-opacity=".20"/>
+        <stop offset="1" stop-color="#e8b64c" stop-opacity=".16"/>
+      </linearGradient>
+      <radialGradient id="moonGlow"><stop offset="0" stop-color="#fff6cf" stop-opacity=".9"/><stop offset="1" stop-color="#fff6cf" stop-opacity="0"/></radialGradient>
+    </defs>
+    <circle cx="1130" cy="96" r="86" fill="url(#moonGlow)"/><circle cx="1130" cy="96" r="30" fill="#fff3c4" opacity=".92"/>
+    <circle cx="1118" cy="88" r="6" fill="#e8d9a8" opacity=".7"/><circle cx="1142" cy="106" r="4" fill="#e8d9a8" opacity=".6"/>
+    <g fill="#fff"><circle cx="120" cy="80" r="1.8"/><circle cx="300" cy="52" r="1.3"/><circle cx="520" cy="88" r="1.6"/>
+    <circle cx="760" cy="48" r="1.3"/><circle cx="940" cy="120" r="1.7"/><circle cx="60" cy="190" r="1.4"/>
+    <circle cx="1220" cy="230" r="1.5"/><circle cx="660" cy="130" r="1.2"/><circle cx="430" cy="150" r="1.1"/></g>
+    <path d="M-40 640 C 260 520, 420 700, 700 560 S 1120 430, 1330 520 L1330 720 L-40 720 Z" fill="#05141f" opacity=".55"/>
+    <path d="M-40 120 C 300 40, 620 190, 900 90 S 1240 60, 1330 110 L1330 -20 L-40 -20 Z" fill="#05141f" opacity=".45"/>
+    <path d="M-60 690 C 240 560, 460 720, 760 580 S 1160 470, 1340 560" fill="none" stroke="url(#riverGrad)" stroke-width="90" stroke-linecap="round"/>
+    <path d="M-60 690 C 240 560, 460 720, 760 580 S 1160 470, 1340 560" fill="none" stroke="#a9f2ea" stroke-width="2" stroke-dasharray="3 14" opacity=".5"/>
+    <g opacity=".8"><path d="M86 720 L86 560 L104 560 L104 720Z" fill="#07131f"/><path d="M70 562 L95 528 L120 562Z" fill="#07131f"/>
+    <circle cx="95" cy="596" r="7" fill="#ffd166"/><circle cx="95" cy="596" r="16" fill="#ffd166" opacity=".25"/></g>
+    <g opacity=".75"><path d="M1176 720 L1176 586 L1192 586 L1192 720Z" fill="#07131f"/><path d="M1162 588 L1184 558 L1206 588Z" fill="#07131f"/>
+    <circle cx="1184" cy="618" r="6" fill="#ff9a5c"/><circle cx="1184" cy="618" r="14" fill="#ff9a5c" opacity=".25"/></g>
+    <g fill="#ffd166"><circle cx="210" cy="612" r="3"/><circle cx="520" cy="646" r="2.6"/><circle cx="880" cy="540" r="3"/>
+    <circle cx="1040" cy="500" r="2.4"/><circle cx="350" cy="600" r="2.2"/></g>
+    <g fill="#ffd166" opacity=".22"><circle cx="210" cy="612" r="10"/><circle cx="520" cy="646" r="9"/>
+    <circle cx="880" cy="540" r="10"/><circle cx="1040" cy="500" r="8"/></g>
+  </svg>
 
   <header id="topbar">
     <div class="brand"><span class="brand-mark">≋</span> GILDED&nbsp;CURRENT</div>
@@ -48,17 +74,20 @@
       </div>
       <div id="played-lane" aria-label="Cards played this turn"></div>
       <div id="momentum-wrap">
+        <div id="edict-chip" hidden></div>
         <div id="combo-badge" hidden>FLOW ×2</div>
         <div id="momentum-label">MOMENTUM</div>
         <div id="momentum"><div id="momentum-fill"></div><div id="momentum-needle"></div></div>
         <div id="momentum-caption">match the suit to flow · break it to steal</div>
+        <div id="confluence" aria-label="Confluence: play 3 different suits in one turn"></div>
+        <div id="log" aria-label="Recent plays"></div>
       </div>
       <div id="banner" hidden></div>
     </section>
 
     <section id="player-zone" class="zone">
       <div class="duelist player-card" id="player-panel">
-        <div class="portrait you"><span>⚓</span></div>
+        <div class="portrait you"><span id="player-face">⚓</span></div>
         <div class="duelist-info">
           <div class="duelist-name">You — the Ferryman</div>
           <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar you"><div id="player-hp-fill"></div></div><b id="player-hp">30</b><span class="shield-chip" id="player-shield" hidden>⛨ 0</span></div>
