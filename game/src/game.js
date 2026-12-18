@@ -83,6 +83,33 @@ function previewValue(card) {
   const lethal = ["strike","nova","drain","hex"].includes(card.kind) && S.rival && through >= S.rival.hp && S.rival.hp > 0;
   return { value, streakAfter, lethal };
 }
+/* Best-play advisor (v4): one gold ribbon on the strongest playable card,
+   so a first-time player always sees a good move at a glance. Scoring is
+   honest and explainable: lethal first, then real damage through shield,
+   Confluence completion, survival when hurt, FLOW growth, BREAK value. */
+function bestPlay() {
+  if (!S.player || !S.rival || S.screen !== "duel") return null;
+  let best = null;
+  S.player.hand.forEach((id, i) => {
+    const c = CARD_BY_ID[id];
+    if (c.cost > S.player.energy) return;
+    const pv = previewValue(c);
+    const isFlow = S.current && c.suit === S.current;
+    const isBreak = S.current && c.suit !== S.current;
+    const through = c.kind === "nova" ? pv.value : Math.max(0, pv.value - S.rival.shield);
+    let score = -c.cost * 0.4, reason = "solid play";
+    if (["strike", "nova", "drain", "hex"].includes(c.kind)) { score += through * 2; reason = `${through} damage through shield`; }
+    if (c.kind === "guard") { const need = S.player.hp <= 14 ? 1.6 : 0.7; score += pv.value * need; reason = `+${pv.value} shield before their turn`; }
+    if (c.kind === "mend" || c.kind === "drain") { const missing = S.player.maxHp - S.player.hp; score += Math.min(pv.value, missing) * (S.player.hp <= 14 ? 1.8 : 0.6); if (S.player.hp <= 14) reason = "heal while you are hurt"; }
+    if (c.kind === "draw" || c.kind === "surge") { score += 9; reason = "more cards, more options"; }
+    if (isFlow) { score += pv.streakAfter * 3; if (reason === "solid play") reason = `FLOW \u00d7${pv.streakAfter} grows your power`; }
+    if (isBreak) { score += 5; if (reason === "solid play") reason = "BREAK: steal momentum + draw"; }
+    if (!S.confluenceDone && !S.turnSuits.includes(c.suit) && S.turnSuits.length === 2) { score += 14; reason = "completes Confluence: +1 energy, draw, heal 3"; }
+    if (pv.lethal) { score += 1000; reason = "lethal \u2014 ends the duel now"; }
+    if (!best || score > best.score) best = { i, score, reason };
+  });
+  return best;
+}
 function cardHTML(card, extra = "", preview = false) {
   const suit = SUITS[card.suit];
   const pv = preview ? previewValue(card) : null;
@@ -141,14 +168,16 @@ function renderPanels() {
 }
 function renderHand(dealt = false) {
   const hand = $("hand"), n = S.player.hand.length;
+  const advisor = S.screen === "duel" && !S.busy ? bestPlay() : null;
   const firstMatch = S.player.hand.findIndex((id) => { const c = CARD_BY_ID[id]; return c.cost <= S.player.energy && (!S.current || c.suit === S.current); });
   hand.innerHTML = S.player.hand.map((id, i) => {
     const c = CARD_BY_ID[id], playable = !S.busy && c.cost <= S.player.energy && S.screen === "duel";
     const tilt = (i - (n - 1) / 2) * 3.2, lift = Math.abs(i - (n - 1) / 2) * 5;
     const isFlow = S.current && c.suit === S.current;
     const tag = S.current ? (isFlow ? `<span class="flow-tag flow">FLOW ×${Math.min(5, S.streak + 1)}!</span>` : `<span class="flow-tag break">BREAK +draw</span>`) : "";
-    return `<button class="card ${c.suit} ${c.rare ? "rare" : ""} ${isFlow ? "is-flow" : S.current ? "is-break" : ""} ${playable ? "" : "unplayable"} ${!S.tutorialDone && i === firstMatch && S.screen === "duel" ? "tutorial" : ""} ${dealt ? "dealt" : ""}"
-      data-i="${i}" style="--tilt:${tilt}deg;--lift:${lift}px;--d:${stagger(i)}ms" aria-label="${c.name}, cost ${c.cost}">${cardHTML(c, tag, true)}</button>`;
+    const ribbon = advisor && advisor.i === i ? `<span class="best-tag" title="Best play: ${advisor.reason}">★ BEST PLAY</span>` : "";
+    return `<button class="card ${c.suit} ${c.rare ? "rare" : ""} ${isFlow ? "is-flow" : S.current ? "is-break" : ""} ${playable ? "" : "unplayable"} ${advisor && advisor.i === i ? "best-play" : ""} ${!S.tutorialDone && i === firstMatch && S.screen === "duel" ? "tutorial" : ""} ${dealt ? "dealt" : ""}"
+      data-i="${i}" style="--tilt:${tilt}deg;--lift:${lift}px;--d:${stagger(i)}ms" aria-label="${c.name}, cost ${c.cost}${advisor && advisor.i === i ? ", best play: " + advisor.reason : ""}">${cardHTML(c, tag + ribbon, true)}</button>`;
   }).join("");
   hand.querySelectorAll(".card").forEach((el) => {
     el.addEventListener("click", () => playFromHand(+el.dataset.i, el));
@@ -455,7 +484,7 @@ function startDuel(keepHp = null) {
   if (S.edict.id === "swift-current") S.player.energy += 1;
   addLog(`Edict: <b>${S.edict.name}</b> — ${S.edict.text}`);
   hideOverlay(); intentText(); renderAll(true);
-  if (!S.tutorialDone && S.captainIdx === 0 && !params.has("shot") && !params.has("test")) setTimeout(() => { if (!S.tutorialDone && S.screen === "duel" && !S.tutStep) showTutorialStep(1); }, reducedMotion ? 60 : 1250);
+  if (!S.tutorialDone && S.captainIdx === 0 && !params.has("shot") && !params.has("test")) setTimeout(() => { if (!S.tutorialDone && S.screen === "duel" && !S.tutStep && S.stats.cardsPlayed === 0) showTutorialStep(1); }, 7000);
   banner(`DUEL ${S.captainIdx + 1} — ${cap.name.toUpperCase()}`, 1400);
   speak(cap.lines.start); sfx("deal");
   hint("Play a card: its suit becomes the Current. Then match it to FLOW — or break it to steal momentum.");
@@ -550,11 +579,11 @@ function showTitle() {
     each match hits <b>+50% harder</b>. Break it with another suit to <b class="break">steal momentum</b> and draw.
     Out-duel <b>five river captains</b> and draft your deck stronger after every win.</p>
     <div class="suit-row">${SUIT_KEYS.map((k) => `<span class="suit-chip ${k}">${SUITS[k].icon} ${SUITS[k].name}</span>`).join("")}</div>
-    <div class="feature-row"><span>28 illustrated cards</span><span>5 captains, real AI</span><span>draft after every win</span><span>River Edicts</span><span>Confluence combos</span><span>synth river soundtrack</span><span>3-step guided first duel</span><span>adaptive FLOW music</span></div>
+    <div class="feature-row"><span>★ best-play advisor on every turn</span><span>28 illustrated cards</span><span>5 captains · draft &amp; climb</span><span>FLOW ×5 combos</span><span>adaptive synth soundtrack</span></div>
     <button class="big-btn" id="play">▶ &nbsp;SET SAIL</button>
     <button class="ghost-btn" id="how">How to play</button>
     <div class="captains">${CAPTAINS.map((c, i) => `<div class="captain"><div class="face">${captainPortrait(c, i)}</div><b>${c.name}</b><small>${c.title}<br>♥ ${c.hp}</small></div>`).join("")}</div>
-    ${S.best ? `<div class="best-line">Best score: ★ ${S.best} · Keys: 1–8 play card · Enter end turn · M sound · H help</div>` : `<div class="best-line">Keys: 1–8 play card · Enter end turn · M sound · H help</div>`}`);
+    ${S.best ? `<div class="best-line">Best score: ★ ${S.best} · Keys: 1–8 play card · B best play · Enter end turn · M sound · H help</div>` : `<div class="best-line">Keys: 1–8 play card · Enter end turn · M sound · H help</div>`}`);
   $("play").addEventListener("click", () => { startPad(); sfx("flow"); newRun(); });
   $("how").addEventListener("click", showHelp);
 }
@@ -568,6 +597,7 @@ function showHelp() {
       <div class="rule"><h3>✦ FLOW to hit harder</h3><p>Play the Current's suit again: streak ×2, ×3… and every effect grows <b>+50% per streak</b>. A FLOW ×3 Falling Star deals 30.</p></div>
       <div class="rule"><h3>↯ BREAK to steal</h3><p>Play a different suit: momentum swings <b>2 toward you</b> and you <b>draw a card</b>. Fill momentum for a <b>River Surge: +2 energy</b>.</p></div>
       <div class="rule"><h3>✦ Edicts &amp; Confluence</h3><p>Each duel rolls a <b>River Edict</b> blessing. Play <b>3 different suits in one turn</b> for a <b>Confluence</b>: +1 energy, draw, heal 3. Card badges preview real FLOW damage — watch for <b>☠ LETHAL</b>.</p></div>
+      <div class="rule"><h3>★ Best-play advisor</h3><p>One card always wears the gold <b>★ BEST PLAY</b> ribbon — lethal first, then damage through shield, Confluence, survival. Hover it for the reason, or press <b>B</b> to play it. It advises; you decide.</p></div>
       <div class="rule"><h3>♚ Five captains</h3><p>Watch each rival's <b>telegraphed intent</b>, guard before big turns, and draft a new card after every victory. Beat Old Man Current to own the river.</p></div>
     </div>
     <button class="big-btn" id="help-back">← BACK</button>`);
@@ -591,6 +621,7 @@ document.addEventListener("keydown", (e) => {
     const i = +e.key - 1, el = $("hand").querySelectorAll(".card")[i];
     if (el) playFromHand(i, el);
   } else if (e.key === "Enter" || e.key === " ") { if (S.screen === "duel") { e.preventDefault(); endTurn(); } }
+  else if (e.key.toLowerCase() === "b" && S.screen === "duel") { const bp = bestPlay(); const el = bp && $("hand").querySelectorAll(".card")[bp.i]; if (el) playFromHand(bp.i, el); }
   else if (e.key.toLowerCase() === "m") $("btn-sound").click();
   else if (e.key.toLowerCase() === "h") showHelp();
   else if (e.key.toLowerCase() === "r" && S.screen !== "title") newRun();
@@ -658,6 +689,15 @@ function selfTest() {
   ok("tutorial has 3 steps", TUT_STEPS.length === 3 && TUT_STEPS.every((t) => typeof t.target === "function"));
   ok("ghost hp bars present", !!$("rival-hp-ghost") && !!$("player-hp-ghost"));
   ok("flow level setter safe", (setFlowLevel(9), setFlowLevel(0), true));
+  S.screen = "duel"; S.edict = null; S.current = "star"; S.streak = 2; S.turnSuits = []; S.confluenceDone = false;
+  S.player.energy = 3; S.player.hp = 30; S.rival.hp = 10; S.rival.shield = 0;
+  S.player.hand = ["mist-wall", "falling-star"];
+  ok("advisor picks lethal", bestPlay().i === 1 && /lethal/.test(bestPlay().reason));
+  S.rival.hp = 40; S.current = "ember"; S.streak = 1; S.turnSuits = ["ember", "tide"];
+  S.player.hand = ["lantern-lash", "seed-bomb"];
+  ok("advisor completes confluence", bestPlay().i === 1 && /Confluence/.test(bestPlay().reason));
+  S.player.energy = 0;
+  ok("advisor skips unplayable", bestPlay() === null);
   const passed = log.every((l) => l.startsWith("PASS"));
   document.title = passed ? "TEST PASS" : "TEST FAIL";
   showOverlay(`<div class="kicker">Self-test</div><h1 class="title small">${passed ? "TEST PASS" : "TEST FAIL"}</h1>
@@ -669,4 +709,4 @@ const shot = parseInt(params.get("shot") || "0", 10);
 if (params.has("test")) selfTest();
 else if (shot >= 1 && shot <= 4) stageShot(shot);
 else showTitle();
-window.__gilded = { S, playFromHand, endTurn, newRun, startDuel, CARD_BY_ID, endTutorial, showTutorialStep };
+window.__gilded = { S, playFromHand, endTurn, newRun, startDuel, CARD_BY_ID, endTutorial, showTutorialStep, bestPlay };
