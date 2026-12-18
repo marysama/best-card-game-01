@@ -271,3 +271,53 @@ h1.title.small{font-size:72px}
 .card .ctext{padding-bottom:26px}
 #log{width:264px;margin-left:-14px;font-size:11px}
 .conf-label{white-space:nowrap}
+
+/* ---------- v3: layered tilt + glare/foil, ghost HP, spotlight tutorial ----------
+   Techniques written from scratch, inspired by Atropos (MIT, layered parallax
+   cards) and Driver.js (MIT, spotlight tours). No third-party code bundled. */
+.hp-bar{position:relative}
+.hp-ghost{position:absolute;left:0;top:0;bottom:0;width:100%;border-radius:8px;z-index:0;
+  background:linear-gradient(90deg,rgba(255,246,207,.95),rgba(255,209,102,.85));
+  transition:width .9s cubic-bezier(.2,.8,.3,1) .38s}
+.hp-bar>div[id$="-hp-fill"]{position:relative;z-index:1}
+#hand,#played-lane,.draft-row{perspective:900px}
+.card{transform-style:preserve-3d;will-change:transform}
+.card .art{transform:translateZ(16px)}
+.card .cname,.card .ctype,.card .ctext{transform:translateZ(10px)}
+.card .cost{transform:translateZ(30px)}
+.card .suit-ic{transform:translateZ(22px)}
+.card .pv,.card .flow-tag{transform:translateZ(24px)}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:4;
+  background:radial-gradient(420px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.55),rgba(255,255,255,.12) 38%,transparent 62%);
+  opacity:var(--glare,0);transition:opacity .18s}
+.card.rare::before,.card.is-flow::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+  background:linear-gradient(115deg,transparent 22%,rgba(255,122,60,.34) 38%,rgba(255,209,102,.5) 47%,rgba(47,212,196,.42) 56%,rgba(126,224,129,.3) 64%,transparent 80%);
+  background-size:240% 240%;background-position:calc(var(--mx,50%) * 1.4) calc(var(--my,50%) * 1.4);
+  mix-blend-mode:overlay;opacity:.55}
+.card.rare:hover::before,.card.is-flow:hover::before{opacity:.95}
+#hand .card:hover,#hand .card:focus-visible,.card.draft:hover{
+  transform:rotate(0deg) translateY(-26px) scale(1.07) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  box-shadow:var(--shx,0px) 34px 42px rgba(0,0,0,.62),0 0 0 3px rgba(255,255,255,.75),0 0 28px rgba(255,223,142,.75)}
+.card.draft:hover{transform:translateY(-14px) scale(1.06) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+.reduced .card::after,.reduced .card.rare::before,.reduced .card.is-flow::before{display:none}
+.reduced .hp-ghost{transition:none}
+
+/* Spotlight tutorial: ring dims everything else, tip stays clickable,
+   the table itself is never blocked (pointer-events pass through). */
+#tutorial{position:absolute;inset:0;z-index:65;pointer-events:none}
+#tutorial[hidden]{display:none}
+#tut-ring{position:absolute;border:3px solid var(--brass2);border-radius:20px;pointer-events:none;
+  box-shadow:0 0 0 9999px rgba(2,8,14,.62),0 0 34px rgba(255,223,142,.85),inset 0 0 24px rgba(255,223,142,.35);
+  transition:left .38s cubic-bezier(.2,.9,.3,1),top .38s cubic-bezier(.2,.9,.3,1),width .38s,height .38s}
+#tut-tip{position:absolute;width:318px;pointer-events:auto;background:linear-gradient(160deg,#fff8e6,#ffe9b8);
+  color:#33240a;border-radius:16px;padding:13px 16px 11px;box-shadow:0 18px 40px rgba(0,0,0,.6);
+  transition:left .38s cubic-bezier(.2,.9,.3,1),top .38s cubic-bezier(.2,.9,.3,1)}
+#tut-step{font-size:11px;font-weight:900;letter-spacing:.18em;text-transform:uppercase;color:#8a5c08}
+#tut-text{font-size:15.5px;line-height:1.42;font-weight:600;margin:4px 0 9px}
+#tut-text b{color:#0b6b60}
+.tut-btns{display:flex;justify-content:space-between;align-items:center}
+#tut-skip{font:inherit;font-size:13px;font-weight:800;color:#7a5a1e;background:none;border:none;cursor:pointer;padding:6px 4px}
+#tut-next{font:inherit;font-size:14.5px;font-weight:900;color:#2a1c02;cursor:pointer;padding:8px 20px;border-radius:11px;
+  border:2px solid #fff0bd;background:linear-gradient(180deg,#ffdf8e,#e0a52e);box-shadow:0 6px 16px rgba(0,0,0,.3)}
+#tut-next:hover{transform:translateY(-1px) scale(1.03)}
+.tut-glow{outline:3px solid var(--brass2);outline-offset:3px;border-radius:10px;box-shadow:0 0 22px rgba(255,223,142,.8)}

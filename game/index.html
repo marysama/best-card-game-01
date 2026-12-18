@@ -58,7 +58,7 @@
         <div class="duelist-info">
           <div class="duelist-name" id="rival-name">Captain Vesper</div>
           <div class="duelist-title" id="rival-title">Keeper of the Ninth Lock</div>
-          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar"><div id="rival-hp-fill"></div></div><b id="rival-hp">34</b><span class="shield-chip" id="rival-shield" hidden>⛨ 0</span></div>
+          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar"><div id="rival-hp-ghost" class="hp-ghost"></div><div id="rival-hp-fill"></div></div><b id="rival-hp">34</b><span class="shield-chip" id="rival-shield" hidden>⛨ 0</span></div>
           <div class="intent" id="rival-intent">Intent: —</div>
         </div>
         <div id="speech" hidden></div>
@@ -90,7 +90,7 @@
         <div class="portrait you"><span id="player-face">⚓</span></div>
         <div class="duelist-info">
           <div class="duelist-name">You — the Ferryman</div>
-          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar you"><div id="player-hp-fill"></div></div><b id="player-hp">30</b><span class="shield-chip" id="player-shield" hidden>⛨ 0</span></div>
+          <div class="hp-row"><span class="hp-heart">♥</span><div class="hp-bar you"><div id="player-hp-ghost" class="hp-ghost"></div><div id="player-hp-fill"></div></div><b id="player-hp">30</b><span class="shield-chip" id="player-shield" hidden>⛨ 0</span></div>
           <div id="energy-row" aria-label="Energy"></div>
         </div>
       </div>
@@ -102,6 +102,13 @@
     <div id="floaters" aria-hidden="true"></div>
   </main>
 
+  <div id="tutorial" hidden>
+    <div id="tut-ring" aria-hidden="true"></div>
+    <div id="tut-tip" role="dialog" aria-label="Tutorial">
+      <div id="tut-step"></div><p id="tut-text"></p>
+      <div class="tut-btns"><button id="tut-skip">Skip</button><button id="tut-next">Next →</button></div>
+    </div>
+  </div>
   <section id="overlay" hidden>
     <div id="overlay-card"></div>
   </section>
